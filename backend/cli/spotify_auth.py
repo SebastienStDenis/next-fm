@@ -1,5 +1,10 @@
 """Authorization of the bot Spotify account.
 
+SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET come from the account that owns the
+Spotify app. The refresh token belongs to whichever account approves access,
+which must be the bot account: the one the service runs under, possibly not the
+app owner.
+
 Prints the authorize URL; open it in a browser logged in as the bot account,
 approve, then paste the URL Spotify redirected to back here. Prints the
 refresh token to set as SPOTIFY_REFRESH_TOKEN. Re-run whenever the token
@@ -40,7 +45,8 @@ async def main() -> None:
     )
     print(f"1. In the Spotify developer dashboard, make sure {REDIRECT_URI}")
     print("   is listed under the app's Redirect URIs.")
-    print("2. Open this URL in a browser logged in as the bot account:\n")
+    print("2. Open this URL in a browser logged in as the bot account (the one the")
+    print("   service runs under, which may not be the account that owns the app):\n")
     print(f"   {authorize_url}\n")
     print("3. Approve access. The browser will land on an unreachable")
     print(f"   {REDIRECT_URI}?code=... page; copy that full URL from the")
