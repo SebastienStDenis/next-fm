@@ -1,6 +1,6 @@
 # Operations
 
-*Written 2026-07-15 by Claude (Opus 4.8), updated 2026-08-22.*
+*Written 2026-07-15 by Claude (Opus 4.8), updated 2026-12-29.*
 
 The one-shot infrastructure setup lives in
 `docs/design/2026-07-08-phase-1-deploy-runbook.md` (written against the older
@@ -135,37 +135,51 @@ with "Spotify is temporarily unavailable". **Spotify expires refresh tokens
 after 6 months**, so this is recurring, not a one-off. The token is
 operator-only: users can do nothing but wait.
 
-Re-authorize as the bot account, from `backend/`:
+Two Spotify accounts are involved, and they may be different:
 
-```sh
-uv run python -m cli.spotify_auth
-```
+| Account | What it is for |
+| --- | --- |
+| **App owner** | Owns the app in the Spotify developer dashboard. `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET` come from here. |
+| **Bot account** | The account the service runs under: it owns the playlists. Approve access while logged in as this one. |
 
-The script prints an authorize URL, and its own steps. In short:
+The refresh token belongs to whichever account approves access, not to the app
+owner. If the two differ, the bot account must also be listed under the app's
+User Management in the dashboard.
 
-1. Confirm `http://127.0.0.1:8765/callback` is listed under the app's Redirect
-   URIs in the Spotify developer dashboard.
-2. Open the printed URL in a browser **logged in as the bot account** - not your
-   personal account. This is the step that quietly ruins the token if you get it
-   wrong.
-3. Approve. The browser lands on an unreachable `127.0.0.1:8765/callback?code=…`
+Each environment has its own refresh token, so do this once per environment:
+
+1. In the developer dashboard, logged in as the **app owner**, confirm
+   `http://127.0.0.1:8765/callback` is listed under the app's Redirect URIs.
+2. Set the app's `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET` in the root
+   `.env`. They must match the ones the target environment uses: a refresh token
+   only works with the app that issued it.
+3. From `backend/`, run:
+
+   ```sh
+   uv run python -m cli.spotify_auth
+   ```
+
+4. Open the printed URL in a browser logged in as that environment's **bot
+   account**. Use a private window if the browser is already logged in as
+   another account. Approving as the wrong account still prints a valid-looking
+   token, but playlist syncs then fail because that account does not own the
+   playlists.
+5. Approve. The browser lands on an unreachable `127.0.0.1:8765/callback?code=…`
    page. Copy that whole URL from the address bar and paste it back.
-4. The script prints `SPOTIFY_REFRESH_TOKEN=…`.
+6. The script prints `SPOTIFY_REFRESH_TOKEN=…`. Save it:
+   - **Locally**: put it in the root `.env`, then run `docker compose up -d` to
+     recreate the containers.
+   - **In production**: put it in the Render **`next-fm` env group**, then
+     redeploy **both** `next-fm-api` and `next-fm-worker`. Env group changes do
+     not reach a running process on their own, and the worker is the one that
+     actually writes playlists.
 
-Then, and the script does not say this - it only mentions `.env`:
-
-- **Locally**: put it in the root `.env`.
-- **In production**: put it in the Render **`next-fm` env group**, then redeploy
-  **both** `next-fm-api` and `next-fm-worker`. Env group changes do not reach a
-  running process on their own, and the worker is the one that actually writes
-  playlists.
-
-It needs `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET` set first, and requests
-the `playlist-modify-private` (create and write the playlists, which are
-unlisted), `playlist-modify-public` (write access to any playlist still flagged
-public on the bot account), and `playlist-read-private` (list the bot's own
-playlists for the orphan audit) scopes. Scopes are baked into the refresh
-token, so widening them means re-running this flow, not just editing the code.
+The script requests the `playlist-modify-private` (create and write the
+playlists, which are unlisted), `playlist-modify-public` (write access to any
+playlist still flagged public on the bot account), and `playlist-read-private`
+(list the bot's own playlists for the orphan audit) scopes. Scopes are baked
+into the refresh token, so widening them means re-running this flow, not just
+editing the code.
 
 ### Event sources: Ticketmaster quota, RA breakage
 
